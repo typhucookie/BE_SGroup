@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cloudflare R2 File Upload Hub</title>
+  <meta name="description" content="Hệ thống upload ảnh và tài liệu lên Cloudflare R2 với Express, TypeScript và Prisma ORM">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="navbar">
+      <div class="brand">
+        <div class="logo-icon">☁️</div>
+        <div>
+          <h1>Cloudflare R2 Storage</h1>
+          <span class="badge-status" id="server-status-badge">Đang kiểm tra kết nối...</span>
+        </div>
+      </div>
+      <div class="server-info" id="server-info-bar">
+        <span class="info-pill"><strong id="r2-mode-text">Chế độ:</strong> <span id="r2-mode-val">--</span></span>
+        <span class="info-pill"><strong id="r2-bucket-text">Bucket:</strong> <span id="r2-bucket-val">--</span></span>
+      </div>
+    </header>
+
+    <!-- Main Navigation Tabs -->
+    <nav class="nav-tabs" role="tablist">
+      <button class="tab-btn active" id="tab-btn-single" data-tab="tab-single">
+        <span class="tab-icon">📸</span> Single Image
+      </button>
+      <button class="tab-btn" id="tab-btn-multi" data-tab="tab-multi">
+        <span class="tab-icon">📂</span> Multiple Documents (Tối đa 5)
+      </button>
+      <button class="tab-btn" id="tab-btn-presigned" data-tab="tab-presigned">
+        <span class="tab-icon">⚡</span> Presigned URL
+      </button>
+      <button class="tab-btn" id="tab-btn-gallery" data-tab="tab-gallery">
+        <span class="tab-icon">🗄️</span> Database Records
+      </button>
+    </nav>
+
+    <!-- Content Sections -->
+    <main class="tab-contents">
+      <!-- 1. Single Image Upload -->
+      <section class="tab-pane active" id="tab-single">
+        <div class="card">
+          <div class="card-header">
+            <h2>Upload Ảnh Đơn Lẻ (Single Image)</h2>
+            <p>Hỗ trợ: JPG, PNG, WEBP, GIF, SVG. Dung lượng tối đa: 10MB. File lưu trực tiếp lên Cloudflare R2, URL HTTPS lưu vào DB.</p>
+          </div>
+          
+          <form id="single-image-form" class="upload-form">
+            <div class="dropzone" id="image-dropzone">
+              <input type="file" id="single-image-input" accept="image/*" class="file-hidden-input">
+              <div class="dropzone-content" id="image-dropzone-content">
+                <div class="upload-art">🖼️</div>
+                <p class="dropzone-title">Kéo & thả ảnh vào đây, hoặc <span class="highlight">Chọn ảnh</span></p>
+                <p class="dropzone-hint">Kích thước tối đa: 10MB</p>
+              </div>
+              <div class="preview-box hidden" id="image-preview-box">
+                <img id="image-preview" src="" alt="Xem trước ảnh">
+                <div class="preview-meta">
+                  <span id="image-preview-name"></span>
+                  <span id="image-preview-size" class="size-tag"></span>
+                  <button type="button" class="btn-remove" id="btn-remove-image">✕ Bỏ chọn</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="input-group">
+                <label for="single-image-folder">Thư mục trên R2:</label>
+                <input type="text" id="single-image-folder" value="images" placeholder="images/avatars...">
+              </div>
+              <div class="input-group">
+                <label for="single-image-category">Phân loại (Category):</label>
+                <input type="text" id="single-image-category" placeholder="vd: avatar, banner, product">
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary" id="btn-submit-single" disabled>
+              <span>🚀 Bắt đầu Upload Ảnh</span>
+            </button>
+          </form>
+
+          <div id="single-result" class="result-box hidden"></div>
+        </div>
+      </section>
+
+      <!-- 2. Multiple Documents Upload -->
+      <section class="tab-pane" id="tab-multi">
+        <div class="card">
+          <div class="card-header">
+            <div class="header-with-badge">
+              <h2>Upload Kèm Tối Đa 5 File Tài Liệu</h2>
+              <span class="file-counter-badge" id="multi-file-count">0/5 Files</span>
+            </div>
+            <p>Hỗ trợ tài liệu: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT, CSV, ZIP, RAR. Tối đa 25MB mỗi file. Upload song song lên R2.</p>
+          </div>
+
+          <form id="multi-doc-form" class="upload-form">
+            <div class="dropzone" id="doc-dropzone">
+              <input type="file" id="multi-doc-input" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar,.7z" class="file-hidden-input">
+              <div class="dropzone-content" id="doc-dropzone-content">
+                <div class="upload-art">📑</div>
+                <p class="dropzone-title">Kéo & thả tối đa 5 file tài liệu vào đây, hoặc <span class="highlight">Chọn tài liệu</span></p>
+                <p class="dropzone-hint">Chọn cùng lúc từ 1 đến 5 files (.pdf, .docx, .xlsx, .zip...)</p>
+              </div>
+            </div>
+
+            <!-- Selected Files List -->
+            <div class="selected-files-list hidden" id="multi-selected-list">
+              <h3>Tài liệu đã chọn:</h3>
+              <ul id="selected-files-ul"></ul>
+            </div>
+
+            <div class="form-row">
+              <div class="input-group">
+                <label for="multi-doc-folder">Thư mục trên R2:</label>
+                <input type="text" id="multi-doc-folder" value="documents" placeholder="documents/contracts...">
+              </div>
+              <div class="input-group">
+                <label for="multi-doc-category">Phân loại (Category):</label>
+                <input type="text" id="multi-doc-category" placeholder="vd: contracts, reports, slides">
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary" id="btn-submit-multi" disabled>
+              <span>🚀 Bắt đầu Upload (Tối đa 5 files)</span>
+            </button>
+          </form>
+
+          <div id="multi-result" class="result-box hidden"></div>
+        </div>
+      </section>
+
+      <!-- 3. Presigned URL Direct Upload -->
+      <section class="tab-pane" id="tab-presigned">
+        <div class="card">
+          <div class="card-header">
+            <h2>Client Direct Upload (Presigned URL)</h2>
+            <p>1. Server cấp Presigned PUT URL có chữ ký bảo mật. 2. Trình duyệt trực tiếp PUT file lên Cloudflare R2 mà không qua server. 3. Lưu URL vào DB.</p>
+          </div>
+
+          <form id="presigned-form" class="upload-form">
+            <div class="dropzone" id="presigned-dropzone">
+              <input type="file" id="presigned-file-input" class="file-hidden-input">
+              <div class="dropzone-content" id="presigned-dropzone-content">
+                <div class="upload-art">⚡</div>
+                <p class="dropzone-title">Chọn file bất kỳ để test Presigned URL, hoặc <span class="highlight">Duyệt file</span></p>
+                <p class="dropzone-hint" id="presigned-chosen-info">Chưa chọn file nào</p>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="input-group">
+                <label for="presigned-folder">Thư mục trên R2:</label>
+                <input type="text" id="presigned-folder" value="presigned" placeholder="presigned...">
+              </div>
+              <div class="input-group">
+                <label for="presigned-expires">Hạn URL (giây):</label>
+                <input type="number" id="presigned-expires" value="3600">
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary" id="btn-submit-presigned" disabled>
+              <span>⚡ Tạo Presigned URL & Upload Thẳng Lên R2</span>
+            </button>
+          </form>
+
+          <!-- Steps Progress -->
+          <div class="presigned-steps hidden" id="presigned-steps-container">
+            <div class="step-item" id="p-step-1">
+              <span class="step-num">1</span>
+              <span>Yêu cầu Server sinh Presigned URL</span>
+              <span class="step-status">⏳</span>
+            </div>
+            <div class="step-item" id="p-step-2">
+              <span class="step-num">2</span>
+              <span>Client PUT trực tiếp dữ liệu lên Cloudflare R2</span>
+              <span class="step-status">⏳</span>
+            </div>
+            <div class="step-item" id="p-step-3">
+              <span class="step-num">3</span>
+              <span>Xác nhận và lưu HTTPS URL vào Database</span>
+              <span class="step-status">⏳</span>
+            </div>
+          </div>
+
+          <div id="presigned-result" class="result-box hidden"></div>
+        </div>
+      </section>
+
+      <!-- 4. Database Records Explorer -->
+      <section class="tab-pane" id="tab-gallery">
+        <div class="card">
+          <div class="card-header flex-between">
+            <div>
+              <h2>Danh Sách File Đã Lưu Trong Database</h2>
+              <p>Dữ liệu lưu trữ trong SQLite qua Prisma ORM, liên kết URL HTTPS trên Cloudflare R2.</p>
+            </div>
+            <div class="table-actions">
+              <select id="filter-file-type" class="select-filter">
+                <option value="">Tất cả định dạng</option>
+                <option value="image">Chỉ Ảnh (image)</option>
+                <option value="document">Chỉ Tài liệu (document)</option>
+              </select>
+              <button class="btn-secondary" id="btn-refresh-files">🔄 Làm mới</button>
+            </div>
+          </div>
+
+          <div class="table-container">
+            <table class="data-table" id="files-table">
+              <thead>
+                <tr>
+                  <th>Tên file</th>
+                  <th>Loại</th>
+                  <th>Kích thước</th>
+                  <th>Phương thức</th>
+                  <th>HTTPS URL</th>
+                  <th>Ngày tạo</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="files-tbody">
+                <tr>
+                  <td colspan="7" class="text-center text-muted">Đang tải dữ liệu...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

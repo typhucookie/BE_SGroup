@@ -1,0 +1,25 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model FileRecord {
+  id           String   @id @default(uuid())
+  originalName String
+  storedKey    String   @unique
+  fileType     String   // "image" | "document"
+  mimeType     String
+  fileSize     Int
+  publicUrl    String
+  uploadMethod String   // "DIRECT_SERVER" | "PRESIGNED_URL"
+  category     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([fileType])
+  @@index([createdAt])
+}
